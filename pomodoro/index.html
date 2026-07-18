@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄时钟 - Pomodoro Timer</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --card: #16213e;
+    --focus: #e94560;
+    --break: #0f3460;
+    --long-break: #1a936f;
+    --text: #eee;
+    --text-secondary: #999;
+    --ring-bg: #2a2a4a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .container {
+    text-align: center;
+    padding: 2rem;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    letter-spacing: 2px;
+    color: var(--text-secondary);
+    margin-bottom: 2rem;
+  }
+  h1 span { color: #e94560; }
+
+  /* -------- mode tabs -------- */
+  .modes {
+    display: flex;
+    gap: 4px;
+    background: var(--card);
+    border-radius: 32px;
+    padding: 4px;
+    margin-bottom: 2.5rem;
+    width: fit-content;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .mode-btn {
+    padding: 10px 22px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 28px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    transition: all .25s;
+    white-space: nowrap;
+  }
+  .mode-btn.active {
+    background: var(--focus);
+    color: #fff;
+  }
+
+  /* -------- timer ring -------- */
+  .ring-wrapper {
+    position: relative;
+    width: 320px;
+    height: 320px;
+    margin: 0 auto 2rem;
+  }
+  svg {
+    transform: rotate(-90deg);
+    width: 320px;
+    height: 320px;
+  }
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+  .ring-progress {
+    fill: none;
+    stroke: var(--focus);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.3s linear;
+  }
+  .ring-progress.break { stroke: #4fc3f7; }
+  .ring-progress.long-break { stroke: #4db6ac; }
+
+  .timer-display {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+  .time {
+    font-size: 5rem;
+    font-weight: 200;
+    letter-spacing: 4px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Fira Code', 'JetBrains Mono', 'Consolas', monospace;
+  }
+  .status {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    letter-spacing: 2px;
+    margin-top: 4px;
+  }
+
+  /* -------- controls -------- */
+  .controls {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    margin-bottom: 2rem;
+  }
+  .btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.15);
+    background: var(--card);
+    color: var(--text);
+    cursor: pointer;
+    font-size: 1.3rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .2s;
+    outline: none;
+  }
+  .btn:hover { border-color: rgba(255,255,255,0.4); background: #1f3050; }
+  .btn:active { transform: scale(0.94); }
+  .btn.start  { width: 72px; height: 72px; background: var(--focus); border-color: var(--focus); font-size: 1.6rem; }
+  .btn.start:hover { background: #ff5a75; border-color: #ff5a75; box-shadow: 0 0 24px rgba(233,69,96,0.35); }
+  .btn.start.paused { background: #4fc3f7; border-color: #4fc3f7; }
+  .btn.start.paused:hover { box-shadow: 0 0 24px rgba(79,195,247,0.35); }
+
+  /* -------- stats -------- */
+  .stats {
+    display: flex;
+    gap: 1.5rem;
+    justify-content: center;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+  }
+  .stats strong {
+    font-size: 1.3rem;
+    color: var(--text);
+    font-weight: 500;
+  }
+
+  /* -------- to-do -------- */
+  .todo-section {
+    margin-top: 2.5rem;
+    max-width: 400px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .todo-input-wrap {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .todo-input {
+    flex: 1;
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: var(--card);
+    color: var(--text);
+    font-size: 0.9rem;
+    outline: none;
+    transition: border .2s;
+  }
+  .todo-input:focus { border-color: var(--focus); }
+  .todo-input::placeholder { color: #555; }
+  .todo-add {
+    padding: 10px 16px;
+    border-radius: 8px;
+    border: none;
+    background: var(--focus);
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.9rem;
+    transition: .2s;
+  }
+  .todo-add:hover { background: #ff5a75; }
+  .todo-list { list-style: none; text-align: left; }
+  .todo-list li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-bottom: 4px;
+    background: var(--card);
+    font-size: 0.88rem;
+    cursor: pointer;
+    transition: .2s;
+  }
+  .todo-list li:hover { background: #1f3050; }
+  .todo-list li.done { opacity: 0.4; }
+  .todo-list li.done span { text-decoration: line-through; }
+  .todo-check {
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.2);
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 10px;
+    transition: .2s;
+  }
+  .todo-list li.done .todo-check { background: var(--focus); border-color: var(--focus); }
+  .todo-del {
+    margin-left: auto;
+    background: none;
+    border: none;
+    color: #555;
+    cursor: pointer;
+    font-size: 0.75rem;
+    padding: 4px;
+    opacity: 0;
+    transition: .2s;
+  }
+  .todo-list li:hover .todo-del { opacity: 1; }
+  .todo-del:hover { color: var(--focus); }
+
+  /* -------- notification -------- */
+  .toast {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-120px);
+    background: var(--focus);
+    color: #fff;
+    padding: 14px 28px;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 1px;
+    z-index: 999;
+    transition: transform .35s cubic-bezier(.22,.61,.36,1);
+    box-shadow: 0 8px 32px rgba(233,69,96,0.4);
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <h1>🍅 番<span>茄</span>时<span>钟</span></h1>
+
+  <!-- mode -->
+  <div class="modes">
+    <button class="mode-btn active" data-mode="focus">专注 25分钟</button>
+    <button class="mode-btn" data-mode="break">短休 5分钟</button>
+    <button class="mode-btn" data-mode="long-break">长休 15分钟</button>
+  </div>
+
+  <!-- ring -->
+  <div class="ring-wrapper">
+    <svg viewBox="0 0 320 320">
+      <circle class="ring-bg" cx="160" cy="160" r="148" />
+      <circle class="ring-progress" id="ring" cx="160" cy="160" r="148"
+              stroke-dasharray="929.9" stroke-dashoffset="0" />
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="timer">25:00</div>
+      <div class="status" id="status">准备开始</div>
+    </div>
+  </div>
+
+  <!-- controls -->
+  <div class="controls">
+    <button class="btn" id="skipBtn" title="跳过">⏭</button>
+    <button class="btn start" id="startBtn" title="开始">▶</button>
+    <button class="btn" id="resetBtn" title="重置">↺</button>
+  </div>
+
+  <!-- stats -->
+  <div class="stats">
+    <div>🍅 <strong id="pomoCount">0</strong><br>完成</div>
+    <div>⏱ <strong id="totalMin">0</strong><br>总分钟</div>
+  </div>
+
+  <!-- todo -->
+  <div class="todo-section">
+    <div class="todo-input-wrap">
+      <input class="todo-input" id="todoInput" placeholder="添加待办任务..." maxlength="80">
+      <button class="todo-add" id="todoAdd">＋</button>
+    </div>
+    <ul class="todo-list" id="todoList"></ul>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ==================== 状态 ====================
+const RING_CIRCUMFERENCE = 2 * Math.PI * 148; // ~929.9
+const modes = {
+  focus:      { label: '专注',    minutes: 25, color: '#e94560' },
+  break:      { label: '短休',    minutes: 5,  color: '#4fc3f7' },
+  'long-break': { label: '长休', minutes: 15, color: '#4db6ac' },
+};
+
+let currentMode = 'focus';
+let totalSeconds = modes.focus.minutes * 60;
+let remaining = totalSeconds;
+let timerId = null;
+let pomoCount = 0;
+let totalMinutes = 0;
+
+// DOM
+const $timer   = document.getElementById('timer');
+const $status  = document.getElementById('status');
+const $ring    = document.getElementById('ring');
+const $start   = document.getElementById('startBtn');
+const $skip    = document.getElementById('skipBtn');
+const $reset   = document.getElementById('resetBtn');
+const $pomo    = document.getElementById('pomoCount');
+const $total   = document.getElementById('totalMin');
+const $toast   = document.getElementById('toast');
+const $modeBtns = document.querySelectorAll('.mode-btn');
+
+// ==================== 音频 (Web Audio 叮叮声) ====================
+function playChime() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const notes = [784, 988, 1175]; // G5, B5, D6
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.25, ctx.currentTime + i * 0.18);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.5);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + i * 0.18);
+    osc.stop(ctx.currentTime + i * 0.18 + 0.5);
+  });
+}
+
+function showToast(msg) {
+  $toast.textContent = msg;
+  $toast.classList.add('show');
+  setTimeout(() => $toast.classList.remove('show'), 2200);
+}
+
+// ==================== 渲染 ====================
+function formatTime(s) {
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+}
+
+function updateDisplay() {
+  $timer.textContent = formatTime(remaining);
+  const fraction = remaining / totalSeconds;
+  $ring.setAttribute('stroke-dashoffset', RING_CIRCUMFERENCE * (1 - fraction));
+
+  // ring color
+  $ring.classList.remove('break', 'long-break');
+  if (currentMode === 'break') $ring.classList.add('break');
+  if (currentMode === 'long-break') $ring.classList.add('long-break');
+  $ring.style.stroke = modes[currentMode].color;
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  totalSeconds = modes[mode].minutes * 60;
+  remaining = totalSeconds;
+  $modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  updateDisplay();
+  $status.textContent = modes[mode].label;
+  document.title = `🍅 ${formatTime(remaining)} — 番茄时钟`;
+}
+
+// ==================== 计时逻辑 ====================
+function tick() {
+  remaining--;
+  updateDisplay();
+  document.title = `🍅 ${formatTime(remaining)} — 番茄时钟`;
+
+  if (remaining <= 0) {
+    clearInterval(timerId);
+    timerId = null;
+    playChime();
+
+    if (currentMode === 'focus') {
+      pomoCount++;
+      totalMinutes += modes.focus.minutes;
+      $pomo.textContent = pomoCount;
+      $total.textContent = totalMinutes;
+      showToast('🍅 专注完成！休息一下吧～');
+      setMode('break');
+      autoStart();
+    } else {
+      // break done — 其实可以让用户手动选择
+      showToast(currentMode === 'break' ? '☕ 休息结束，继续加油！' : '🌿 长休结束，准备好了吗？');
+      setMode('focus');
+      stopTimer();
+    }
+  }
+}
+
+function startTimer() {
+  if (timerId) return;
+  if (remaining <= 0) setMode(currentMode); // reset if needed
+  timerId = setInterval(tick, 1000);
+  $start.textContent = '⏸';
+  $start.classList.add('paused');
+  $status.textContent = modes[currentMode].label + ' 中…';
+}
+
+function pauseTimer() {
+  clearInterval(timerId);
+  timerId = null;
+  $start.textContent = '▶';
+  $start.classList.remove('paused');
+  $status.textContent = '已暂停';
+}
+
+function stopTimer() {
+  clearInterval(timerId);
+  timerId = null;
+  remaining = totalSeconds;
+  $start.textContent = '▶';
+  $start.classList.remove('paused');
+  $status.textContent = '准备开始';
+  updateDisplay();
+  document.title = '🍅 番茄时钟';
+}
+
+function autoStart() {
+  // auto start break after focus ends
+  startTimer();
+}
+
+function skipPhase() {
+  if (currentMode === 'focus') {
+    showToast('已跳过专注时段');
+    setMode('break');
+    stopTimer();
+  } else {
+    showToast('已跳过休息时段');
+    setMode('focus');
+    stopTimer();
+  }
+}
+
+// ==================== 事件 ====================
+$start.addEventListener('click', () => {
+  if (timerId) pauseTimer();
+  else startTimer();
+});
+
+$reset.addEventListener('click', () => {
+  showToast('已重置');
+  stopTimer();
+});
+
+$skip.addEventListener('click', skipPhase);
+
+$modeBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (timerId) pauseTimer();
+    setMode(btn.dataset.mode);
+    $start.textContent = '▶';
+    $start.classList.remove('paused');
+  });
+});
+
+// 键盘快捷键
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  switch (e.code) {
+    case 'Space': e.preventDefault(); $start.click(); break;
+    case 'KeyR': $reset.click(); break;
+    case 'KeyS': $skip.click(); break;
+    case 'Digit1': $modeBtns[0].click(); break;
+    case 'Digit2': $modeBtns[1].click(); break;
+    case 'Digit3': $modeBtns[2].click(); break;
+  }
+});
+
+// ==================== 待办事项 ====================
+const $todoInput = document.getElementById('todoInput');
+const $todoList  = document.getElementById('todoList');
+let todos = JSON.parse(localStorage.getItem('pomo_todos') || '[]');
+
+function renderTodos() {
+  $todoList.innerHTML = '';
+  todos.forEach((t, i) => {
+    const li = document.createElement('li');
+    li.classList.toggle('done', t.done);
+    li.innerHTML = `
+      <div class="todo-check">${t.done ? '✓' : ''}</div>
+      <span>${escapeHtml(t.text)}</span>
+      <button class="todo-del" data-i="${i}">✕</button>
+    `;
+    li.querySelector('.todo-check').addEventListener('click', () => toggleTodo(i));
+    li.querySelector('.todo-del').addEventListener('click', (e) => { e.stopPropagation(); delTodo(i); });
+    li.addEventListener('click', (e) => { if (e.target.tagName !== 'BUTTON') toggleTodo(i); });
+    $todoList.appendChild(li);
+  });
+}
+
+function escapeHtml(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function addTodo() {
+  const text = $todoInput.value.trim();
+  if (!text) return;
+  todos.push({ text, done: false });
+  $todoInput.value = '';
+  saveAndRender();
+}
+
+function toggleTodo(i) {
+  todos[i].done = !todos[i].done;
+  saveAndRender();
+}
+
+function delTodo(i) {
+  todos.splice(i, 1);
+  saveAndRender();
+}
+
+function saveAndRender() {
+  localStorage.setItem('pomo_todos', JSON.stringify(todos));
+  renderTodos();
+}
+
+$todoInput.addEventListener('keydown', e => { if (e.key === 'Enter') addTodo(); });
+document.getElementById('todoAdd').addEventListener('click', addTodo);
+
+// ==================== 初始化 ====================
+$ring.setAttribute('stroke-dasharray', RING_CIRCUMFERENCE);
+updateDisplay();
+renderTodos();
+</script>
+</body>
+</html>
